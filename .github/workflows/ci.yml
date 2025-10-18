@@ -1,0 +1,130 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-typecheck:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: 'ai-chat/package-lock.json'
+
+      - name: Install dependencies
+        working-directory: ./ai-chat
+        run: npm ci
+
+      - name: Run ESLint
+        working-directory: ./ai-chat
+        run: npm run lint
+
+      - name: Run Prettier check
+        working-directory: ./ai-chat
+        run: npm run format:check
+
+      - name: Run TypeScript check
+        working-directory: ./ai-chat
+        run: npm run type-check
+
+      - name: Check for unused exports
+        working-directory: ./ai-chat
+        run: npx ts-prune --error
+
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: 'ai-chat/package-lock.json'
+
+      - name: Install dependencies
+        working-directory: ./ai-chat
+        run: npm ci
+
+      - name: Run unit tests
+        working-directory: ./ai-chat
+        run: npm run test:coverage
+
+      - name: Upload coverage reports
+        uses: codecov/codecov-action@v3
+        with:
+          directory: ./ai-chat/coverage
+          fail_ci_if_error: true
+
+  build:
+    runs-on: ubuntu-latest
+    needs: [lint-and-typecheck, test]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: 'ai-chat/package-lock.json'
+
+      - name: Install dependencies
+        working-directory: ./ai-chat
+        run: npm ci
+
+      - name: Build application
+        working-directory: ./ai-chat
+        run: npm run build
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: build-files
+          path: ai-chat/.next
+
+  e2e-tests:
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: 'ai-chat/package-lock.json'
+
+      - name: Install dependencies
+        working-directory: ./ai-chat
+        run: npm ci
+
+      - name: Install Playwright browsers
+        working-directory: ./ai-chat
+        run: npx playwright install --with-deps
+
+      - name: Run Playwright tests
+        working-directory: ./ai-chat
+        run: npm run test:e2e
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: playwright-report
+          path: ai-chat/playwright-report/
+          retention-days: 30
